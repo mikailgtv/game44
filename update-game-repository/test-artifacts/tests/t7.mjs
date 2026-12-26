@@ -1,0 +1,35 @@
+import { open, shot, URL_ } from "./lib.mjs";
+const { browser, ctx, page, errors } = await open("#test");
+const ev = (f, a) => page.evaluate(f, a);
+const look = (x) => ev((x) => { const g = window.emberwatch; if (g.follow) g.toggleFollow(); g.camera.jumpTo(x); }, x);
+await ev(() => { const g = window.emberwatch; g.enemies.day = 12; g.enemies.forcedSiege = "abyssal"; g.cycle.hour = 19.6; g.cycle.speed = 0.1; });
+let boss = null;
+for (let i = 0; i < 150 && !boss; i++) {
+  await page.waitForTimeout(1000);
+  await ev(() => { const g = window.emberwatch; g.survival.castleHp = g.survival.castleMax; g.knight.stats.hp = g.knight.stats.maxHp; });
+  boss = await ev(() => { const b = window.emberwatch.enemies.list.find(e => e.kind === "overlord" && !e.dead); return b ? { x: b.x, state: b.state } : null; });
+}
+console.log("boss appeared:", JSON.stringify(boss));
+await look(boss.x + 30);
+await page.waitForTimeout(1200); await shot(page, "30-boss-entrance");
+console.log("boss HUD:", await page.locator(".boss-bar").innerText().catch(() => "none"), await ev(() => JSON.stringify(window.emberwatch.enemies.status.boss)));
+const setHp = (f) => ev((f) => { const g = window.emberwatch; const b = g.enemies.list.find(e => e.kind === "overlord" && !e.dead); b.hp = Math.round(b.maxHp * f); }, f);
+const phase = () => ev(() => { const b = window.emberwatch.enemies.list.find(e => e.kind === "overlord" && !e.dead); return b ? b.bossPhase : null; });
+await page.waitForTimeout(3000);
+await setHp(0.6); await page.waitForTimeout(1800); console.log("phase @60%:", await phase()); await look((await ev(() => window.emberwatch.enemies.list.find(e => e.kind==="overlord").x)) );
+await shot(page, "31-boss-phase-two");
+await setHp(0.25); await page.waitForTimeout(1800); console.log("phase @25%:", await phase());
+await shot(page, "32-boss-phase-three");
+const before = await ev(() => { const g = window.emberwatch; return { coins: g.kingdom.coins, cores: g.knight.stats.cores, rewards: [...g.survival.bossRewards] }; });
+await ev(() => { const g = window.emberwatch; const b = g.enemies.list.find(e => e.kind === "overlord" && !e.dead); g.enemies.damageEnemy(b, 99999, 1, true, 0); });
+await page.waitForTimeout(1500); await shot(page, "33-boss-defeated");
+const after = await ev(() => { const g = window.emberwatch; return { coins: g.kingdom.coins, cores: g.knight.stats.cores, rewards: [...g.survival.bossRewards], ms: [...g.survival.milestones], bosses: g.survival.stats.bosses, maxHp: g.knight.stats.maxHp, hud: g.enemies.status.boss }; });
+console.log("reward before/after:", JSON.stringify(before), JSON.stringify(after));
+await ev(() => window.emberwatch.persist()); await page.waitForTimeout(300);
+await page.goto(URL_ + "#test"); await page.waitForTimeout(1200);
+const reloaded = await ev(() => { const g = window.emberwatch; return { coins: g.kingdom.coins, cores: g.knight.stats.cores, rewards: [...g.survival.bossRewards] }; });
+await ev(() => { const g = window.emberwatch; g.enemies.onBossDefeated(); });
+const dup = await ev(() => { const g = window.emberwatch; return { coins: g.kingdom.coins, cores: g.knight.stats.cores, bosses: g.survival.stats.bosses }; });
+console.log("after reload:", JSON.stringify(reloaded), "| replayed boss-defeat event:", JSON.stringify(dup));
+console.log("errors", errors);
+await browser.close();

@@ -1,0 +1,10 @@
+import { open, shot } from "./lib.mjs";
+const { browser, page, errors } = await open("");
+await shot(page, "00-main-menu");
+console.log("menu visible:", await page.locator(".menu-overlay").count());
+await page.getByRole("button", { name: /Begin kingdom|Continue kingdom/ }).click();
+await page.waitForTimeout(500);
+console.log("menu after click:", await page.locator(".menu-overlay").count());
+await shot(page, "01-peaceful-day");
+console.log("errors:", errors);
+await browser.close();
